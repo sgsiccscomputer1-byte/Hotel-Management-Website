@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Hotel Management — Single File</title>
+  <style>
+    :root{--accent:#1976d2;--muted:#666}
+    *{box-sizing:border-box}
+    body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; margin:0; color:#222}
+    header{background:linear-gradient(90deg,var(--accent),#1e88e5);color:#fff;padding:18px 24px;display:flex;align-items:center;justify-content:space-between}
+    .brand{font-weight:700;letter-spacing:.4px}
+    main{padding:20px;max-width:1100px;margin:0 auto}
+    .grid{display:grid;gap:16px}
+    .cols-3{grid-template-columns:repeat(3,1fr)}
+    .cols-2{grid-template-columns:repeat(2,1fr)}
+    .card{background:#fff;border-radius:10px;padding:14px;box-shadow:0 6px 18px rgba(20,20,20,0.06)}
+    .room-img{height:140px;border-radius:8px;background-size:cover;background-position:center;margin-bottom:10px}
+    .room-title{font-weight:600}
+    .muted{color:var(--muted);font-size:13px}
+    .btn{display:inline-block;padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(25,118,210,0.12)}
+    .toolbar{display:flex;gap:8px;align-items:center}
+    .search{padding:8px 12px;border-radius:8px;border:1px solid #e6e6e6}
+    form label{display:block;margin-bottom:6px;font-weight:600}
+    input,select,textarea{width:100%;padding:8px 10px;border-radius:8px;border:1px solid #ddd}
+    footer{padding:18px 24px;text-align:center;color:#666;font-size:14px}
+    /* modal */
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,0.45);display:none;align-items:center;justify-content:center}
+    .modal{width:520px;max-width:94%;background:#fff;padding:18px;border-radius:10px}
+    .flex{display:flex;gap:12px;align-items:center}
+    .spacer{flex:1}
+    .small{font-size:13px}
+    .table{width:100%;border-collapse:collapse}
+    .table th,.table td{padding:8px;border-bottom:1px solid #f1f1f1;text-align:left}
+    .danger{background:#ffebee;color:#b71c1c}
+    /* responsive */
+    @media (max-width:900px){.cols-3{grid-template-columns:repeat(2,1fr)} }
+    @media (max-width:640px){.cols-3,.cols-2{grid-template-columns:1fr} header{flex-direction:column;align-items:flex-start} .toolbar{width:100%;justify-content:space-between} }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Seaside Hotel — Management</div>
+    <div class="toolbar">
+      <input id="search" class="search" placeholder="Search rooms or guest..." />
+      <button class="btn" id="open-bookings">Bookings</button>
+      <button class="btn ghost" id="open-admin">Admin</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Quick stats -->
+    <section class="grid cols-3" style="margin-bottom:18px">
+      <div class="card">
+        <div class="small muted">Total Rooms</div>
+        <div style="font-size:22px;font-weight:700" id="stat-rooms">0</div>
+      </div>
+      <div class="card">
+        <div class="small muted">Active Bookings</div>
+        <div style="font-size:22px;font-weight:700" id="stat-bookings">0</div>
+      </div>
+      <div class="card">
+        <div class="small muted">Revenue (est.)</div>
+        <div style="font-size:22px;font-weight:700" id="stat-revenue">$0</div>
+      </div>
+    </section>
+
+    <!-- Rooms list -->
+    <section>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <h2>Rooms</h2>
+        <div>
+          <button class="btn" id="add-room-btn">Add Room</button>
+        </div>
+      </div>
+
+      <div id="rooms" class="grid cols-3"></div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer>&copy; <span id="year"></span> Seaside Hotel — Demo management UI</footer>
+
+  <!-- Booking modal -->
+  <div id="modal" class="modal-bg">
+    <div class="modal">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div style="font-weight:700" id="modal-title">Book Room</div>
+        <button id="close-modal" class="btn ghost">Close</button>
+      </div>
+      <form id="booking-form">
+        <input type="hidden" id="booking-room-id" />
+        <label>Guest Name</label>
+        <input id="guest-name" required />
+        <label>Check-in</label>
+        <input id="checkin" type="date" required />
+        <label>Check-out</label>
+        <input id="checkout" type="date" required />
+        <label>Notes</label>
+        <textarea id="notes" rows="3"></textarea>
+        <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end">
+          <button type="submit" class="btn">Confirm Booking</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin modal -->
+  <div id="admin-modal" class="modal-bg">
+    <div class="modal">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div style="font-weight:700">Admin Dashboard</div>
+        <button id="close-admin" class="btn ghost">Close</button>
+      </div>
+
+      <div style="display:flex;gap:12px;flex-direction:column">
+        <div class="card">
+          <h3 style="margin:0 0 8px 0">Rooms Management</h3>
+          <form id="room-form" style="display:grid;gap:8px">
+            <input id="r-title" placeholder="Room title (e.g. Deluxe Sea View)" required />
+            <input id="r-price" placeholder="Price per night (number)" type="number" required />
+            <input id="r-img" placeholder="Image URL (optional)" />
+            <select id="r-type"><option value="Single">Single</option><option value="Double">Double</option><option value="Suite">Suite</option></select>
+            <button class="btn" type="submit">Save Room</button>
+          </form>
+          <div style="margin-top:12px">
+            <table class="table" id="rooms-table"><thead><tr><th>Title</th><th>Price</th><th>Type</th><th></th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 8px 0">Bookings</h3>
+          <div style="max-height:260px;overflow:auto">
+            <table class="table" id="bookings-table"><thead><tr><th>Guest</th><th>Room</th><th>Check-in</th><th>Check-out</th><th></th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button id="export-data" class="btn ghost">Export JSON</button>
+          <button id="clear-data" class="btn danger">Clear All Data</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // Simple single-file hotel management demo using localStorage
+    const STORAGE_KEYS = {ROOMS:'demo_rooms', BOOKINGS:'demo_bookings'};
+
+    // default seed data
+    const seedRooms = [
+      {id:uid(),title:'Deluxe Sea View',type:'Suite',price:220,img:'https://images.unsplash.com/photo-1501117716987-c8e7e9a6f1a2?auto=format&fit=crop&w=800&q=60'},
+      {id:uid(),title:'Standard Double',type:'Double',price:120,img:'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=60'},
+      {id:uid(),title:'Single Cozy',type:'Single',price:80,img:'https://images.unsplash.com/photo-1484154218962-a197022b5858?auto=format&fit=crop&w=800&q=60'}
+    ];
+
+    // util
+    function uid(){return 'id-'+Math.random().toString(36).slice(2,9)}
+    function $(id){return document.getElementById(id)}
+
+    // persistence
+    function getRooms(){return JSON.parse(localStorage.getItem(STORAGE_KEYS.ROOMS) || 'null') || seedRooms}
+    function saveRooms(list){localStorage.setItem(STORAGE_KEYS.ROOMS,JSON.stringify(list))}
+    function getBookings(){return JSON.parse(localStorage.getItem(STORAGE_KEYS.BOOKINGS) || '[]')}
+    function saveBookings(list){localStorage.setItem(STORAGE_KEYS.BOOKINGS,JSON.stringify(list))}
+
+    // initial render
+    function renderStats(){
+      const rooms = getRooms(), bookings = getBookings();
+      $('stat-rooms').textContent = rooms.length;
+      $('stat-bookings').textContent = bookings.length;
+      const revenue = bookings.reduce((s,b)=>{
+        const r = getRooms().find(x=>x.id===b.roomId);
+        if(!r) return s;
+        const nights = Math.max(1, (new Date(b.checkout)-new Date(b.checkin))/(1000*60*60*24));
+        return s + (r.price * nights);
+      },0);
+      $('stat-revenue').textContent = '$'+revenue.toFixed(2);
+      $('year').textContent = new Date().getFullYear();
+    }
+
+    function renderRooms(filter=''){
+      const rooms = getRooms().filter(r=> (r.title+ r.type).toLowerCase().includes(filter.toLowerCase()));
+      const container = $('rooms'); container.innerHTML='';
+      if(rooms.length===0) container.innerHTML='<div class="card">No rooms found. Add one in Admin.</div>';
+      rooms.forEach(r=>{
+        const el = document.createElement('div'); el.className='card';
+        el.innerHTML = `
+          <div class="room-img" style="background-image:url('${r.img || 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=800&q=60'}')"></div>
+          <div class="room-title">${r.title}</div>
+          <div class="muted">${r.type} • $${r.price}/night</div>
+          <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+            <button class="btn" data-id="${r.id}" onclick="openBooking('${r.id}')">Book</button>
+            <button class="btn ghost" onclick="viewRoom('${r.id}')">Details</button>
+          </div>
+        `;
+        container.appendChild(el);
+      })
+    }
+
+    // Booking modal controls
+    function openBooking(roomId){
+      $('booking-room-id').value = roomId;
+      $('modal-title').textContent = 'Book: ' + (getRooms().find(r=>r.id===roomId)?.title || 'Room');
+      $('modal').style.display='flex';
+      $('modal').classList.add('open');
+      $('modal').style.alignItems='center';
+      $('modal').style.justifyContent='center';
+      $('modal').querySelector('.modal').scrollTop = 0;
+    }
+    function closeBooking(){document.getElementById('modal').style.display='none'}
+
+    // Admin modal controls
+    function openAdmin(){ $('admin-modal').style.display='flex'; }
+    function closeAdmin(){ $('admin-modal').style.display='none' }
+
+    // Booking submission
+    document.getElementById('booking-form').addEventListener('submit', e=>{
+      e.preventDefault();
+      const guest = $('guest-name').value.trim();
+      const checkin = $('checkin').value;
+      const checkout = $('checkout').value;
+      const notes = $('notes').value.trim();
+      const roomId = $('booking-room-id').value;
+      if(!guest || !checkin || !checkout){alert('Please fill required fields');return}
+      const booking = {id:uid(),guest,checkin,checkout,roomId,notes,created:new Date().toISOString()};
+      const bookings = getBookings(); bookings.push(booking); saveBookings(bookings);
+      closeBooking(); renderStats(); renderRooms($('search').value);
+      refreshAdminTables();
+      alert('Booking confirmed — ' + guest);
+      document.getElementById('booking-form').reset();
+    })
+
+    document.getElementById('close-modal').addEventListener('click',closeBooking);
+    document.getElementById('open-bookings').addEventListener('click',()=>{
+      // quick bookings summary
+      const b = getBookings();
+      if(b.length===0){alert('No bookings yet.'); return}
+      let txt = 'Bookings:\n\n';
+      b.forEach(x=>{ const room = getRooms().find(r=>r.id===x.roomId); txt += `${x.guest} — ${room?.title || 'Room'} (${x.checkin} ? ${x.checkout})\n`; });
+      alert(txt);
+    })
+
+    // admin open sequence - simple password gate (demo only)
+    document.getElementById('open-admin').addEventListener('click',()=>{
+      const pass = prompt('Enter admin pass (demo):');
+      if(pass===null) return;
+      if(pass.trim() === 'admin123'){ openAdmin(); refreshAdminTables(); }
+      else alert('Wrong password');
+    })
+    document.getElementById('close-admin').addEventListener('click',closeAdmin);
+
+    // rooms admin
+    document.getElementById('room-form').addEventListener('submit', e=>{
+      e.preventDefault();
+      const title = $('r-title').value.trim();
+      const price = Number($('r-price').value || 0);
+      const img = $('r-img').value.trim();
+      const type = $('r-type').value;
+      if(!title || !price){alert('Fill title and price'); return}
+      const rooms = getRooms(); rooms.push({id:uid(),title,price,type,img}); saveRooms(rooms);
+      $('r-title').value=''; $('r-price').value=''; $('r-img').value='';
+      renderRooms($('search').value); renderStats(); refreshAdminTables();
+    })
+
+    function refreshAdminTables(){
+      // rooms table
+      const rooms = getRooms();
+      const tbody = document.querySelector('#rooms-table tbody'); tbody.innerHTML='';
+      rooms.forEach(r=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${r.title}</td><td>$${r.price}</td><td>${r.type}</td><td><button class='btn ghost' onclick="deleteRoom('${r.id}')">Delete</button></td>`;
+        tbody.appendChild(tr);
+      })
+      // bookings table
+      const bookings = getBookings();
+      const bt = document.querySelector('#bookings-table tbody'); bt.innerHTML='';
+      bookings.forEach(b=>{
+        const room = rooms.find(r=>r.id===b.roomId);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${b.guest}</td><td>${room?.title || '—'}</td><td>${b.checkin}</td><td>${b.checkout}</td><td><button class='btn ghost' onclick="cancelBooking('${b.id}')">Cancel</button></td>`;
+        bt.appendChild(tr);
+      })
+    }
+
+    window.deleteRoom = function(id){
+      if(!confirm('Delete room? This will not remove existing bookings.')) return;
+      let rooms = getRooms(); rooms = rooms.filter(r=>r.id!==id); saveRooms(rooms); renderRooms($('search').value); renderStats(); refreshAdminTables();
+    }
+
+    window.cancelBooking = function(id){
+      if(!confirm('Cancel booking?')) return; let bookings = getBookings(); bookings = bookings.filter(b=>b.id!==id); saveBookings(bookings); renderStats(); refreshAdminTables();
+    }
+
+    window.viewRoom = function(id){ const r = getRooms().find(x=>x.id===id); if(!r) return alert('Not found'); alert(`${r.title}\nType: ${r.type}\nPrice: $${r.price}`); }
+
+    // search
+    $('search').addEventListener('input', e=>{ renderRooms(e.target.value) })
+
+    // open add room quick
+    $('add-room-btn').addEventListener('click', ()=>{
+      const pass = prompt('Admin pass (demo) to add room:'); if(pass === 'admin123'){ openAdmin(); document.getElementById('r-title').focus(); refreshAdminTables(); } else alert('Denied')
+    })
+
+    // export & clear
+    document.getElementById('export-data').addEventListener('click', ()=>{
+      const data = {rooms:getRooms(),bookings:getBookings()};
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='hotel-data.json'; a.click(); URL.revokeObjectURL(url);
+    })
+    document.getElementById('clear-data').addEventListener('click', ()=>{
+      if(!confirm('Clear ALL demo data (rooms + bookings)?')) return; localStorage.removeItem(STORAGE_KEYS.ROOMS); localStorage.removeItem(STORAGE_KEYS.BOOKINGS); renderRooms(); renderStats(); refreshAdminTables(); alert('Cleared');
+    })
+
+    // modal close by background
+    document.querySelectorAll('.modal-bg').forEach(bg=>bg.addEventListener('click', e=>{ if(e.target===bg) bg.style.display='none' }))
+
+    // init
+    (function init(){ renderRooms(); renderStats(); refreshAdminTables(); })();
+
+  </script>
+
+</body>
+</html>
